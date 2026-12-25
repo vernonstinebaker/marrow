@@ -1,0 +1,3 @@
+// Copy to Config/Local.xcconfig (or symlink to your shared Local.xcconfig).
+// Never commit a real Apple team ID into the project file.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
