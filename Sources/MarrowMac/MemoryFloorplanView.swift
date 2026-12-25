@@ -88,7 +88,15 @@ struct MemoryFloorplanView: View {
                         segment(color: MarrowTheme.cobalt, width: wKV, label: "KV CACHE")
                         segment(color: MarrowTheme.teal, width: wAct, label: "SCRATCH")
                         segment(color: MarrowTheme.inkSecondary.opacity(0.42), width: wOS, label: "macOS")
-                        Spacer(minLength: 0)
+                        if result.freeBytes > 512 * 1024 * 1024 {
+                            Spacer(minLength: 8)
+                            Text("FREE \(ByteFormat.string(result.freeBytes))")
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(MarrowTheme.inkSecondary.opacity(0.65))
+                                .padding(.trailing, 12)
+                        } else {
+                            Spacer(minLength: 0)
+                        }
                     }
                     .padding(3)
                     .animation(anim, value: result.totalRequiredBytes)
@@ -99,12 +107,16 @@ struct MemoryFloorplanView: View {
                         Text("METAL BUDGET \(ByteFormat.string(result.hardware.gpuBudgetBytes))")
                             .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(MarrowTheme.copper)
-                            .padding(.bottom, 3)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(MarrowTheme.canvas.opacity(0.92))
+                            .overlay(Rectangle().stroke(MarrowTheme.copper.opacity(0.45), lineWidth: 0.75))
+                            .padding(.bottom, 2)
                         Rectangle()
                             .fill(MarrowTheme.copper)
-                            .frame(width: 1.5, height: 84)
+                            .frame(width: 1.5, height: 80)
                     }
-                    .position(x: min(max(65, gpuX), w - 65), y: 40)
+                    .position(x: min(max(78, gpuX), w - 78), y: 38)
 
                     // Total Physical RAM marker if overflowing
                     if result.totalRequiredBytes > result.hardware.totalMemoryBytes {
@@ -113,12 +125,16 @@ struct MemoryFloorplanView: View {
                             Text("RAM LIMIT")
                                 .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(MarrowTheme.vermilion)
-                                .padding(.bottom, 3)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(MarrowTheme.canvas.opacity(0.92))
+                                .overlay(Rectangle().stroke(MarrowTheme.vermilion.opacity(0.5), lineWidth: 0.75))
+                                .padding(.bottom, 2)
                             Rectangle()
                                 .fill(MarrowTheme.vermilion)
-                                .frame(width: 2, height: 84)
+                                .frame(width: 2, height: 80)
                         }
-                        .position(x: min(max(45, ramX), w - 45), y: 40)
+                        .position(x: min(max(45, ramX), w - 45), y: 38)
                     }
                 }
             }
@@ -277,7 +293,12 @@ struct MemoryFloorplanView: View {
                 .foregroundStyle(MarrowTheme.inkSecondary)
 
             VStack(spacing: 0) {
-                ledgerRow("Model Weights (\(model.primaryQuantLabel))", ByteFormat.string(result.weightsBytes), color: MarrowTheme.copper, note: "\(ByteFormat.parameters(model.totalParameters)) params on disk")
+                ledgerRow(
+                    "Model Weights (\(model.primaryQuantLabel))",
+                    ByteFormat.string(result.weightsBytes),
+                    color: MarrowTheme.copper,
+                    note: model.isSpecimen ? "\(ByteFormat.parameters(model.totalParameters)) params (compact specimen)" : "\(ByteFormat.parameters(model.totalParameters)) params on disk"
+                )
                 Divider().overlay(MarrowTheme.hairline)
                 ledgerRow("KV Cache (\(store.floorplanParams.kvPrecision.rawValue))", ByteFormat.string(result.kvCacheBytes), color: MarrowTheme.cobalt, note: "2 × \(model.architecture.blockCount)L × \(model.architecture.kvHeadCount)KV × \(model.architecture.headDim)d × \(result.effectiveContextLength / 1024)K")
                 Divider().overlay(MarrowTheme.hairline)

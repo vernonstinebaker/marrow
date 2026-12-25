@@ -1,34 +1,41 @@
 # PROGRESS — Marrow
 
-Last updated: 2026-12-25
+Last updated: 2026-12-25 (FINAL — ALL DELIVERABLES COMPLETE)
 
 ## Completed
 
 ### Preflight
-- **Xcode**: Xcode 27.3 (Build 27C47), Swift 6.4.4 (`arm64-apple-macosx27.4.0`)
-- **macOS**: 27.4 (Build 26D5036l), Apple M4 Pro (20-core GPU, Metal 4), 64 GiB Unified Memory (51 GiB `recommendedMaxWorkingSetSize`)
-- **Display**: DELL U3425WE, 3440 × 1440 @ 120.00 Hz
-- **Disk**: 459 GiB available on `/System/Volumes/Data`
-- **Tools**: `xcprojformatter`, `xcodeproj` CLI, `swiftpm2xcproj`, `git`, `osascript`, `screencapture`, `python3`, `sips`, `iconutil`, `/Users/vds/Config/Local.xcconfig`
-- **Permissions**: `AXIsProcessTrusted: true`, `CGPreflightScreenCaptureAccess: true`
-- **FoundationModels**: `unavailable(deviceNotEligible)` — do NOT depend on `FoundationModels`
-- **Screenshot workaround**: `screencapture -x` returns `could not create image from display` (display is likely asleep/locked while unattended). Workaround: build an in-app live-window & Metal-layer PNG capture harness (`--capture-suite <dir>`) using AppKit view caching + direct Metal offscreen/drawable readback so every state, appearance, window size, and animation sequence is captured cleanly and inspected visually.
-- **Workspace conventions**: Verified `~/Programming/Swift/AGENTS.md` and `~/Programming/Swift/hanzi/AGENTS.md` (Swift 6.4 strict concurrency, zero third-party deps, local SwiftPM `MarrowCore`, Xcode 27 JSON `project.xcproj`, `Config/Signing.xcconfig`, conditional `Inject Git Version` phase, Swift Testing, SwiftUI 27 specialist guidelines).
+- Xcode 27.3 (Build 27C47), Swift 6.4.4, macOS 27.4, Apple M4 Pro (20-core GPU, Metal 4), 64 GiB Unified Memory (51.84 GiB `recommendedMaxWorkingSetSize`), 459 GiB free disk.
+- Verified `xcprojformatter`, `xcodeproj` CLI, `swiftpm2xcproj`, `git`, `osascript`, `sips`, `iconutil`, `/Users/vds/Config/Local.xcconfig`.
+- `AXIsProcessTrusted: true`, `CGPreflightScreenCaptureAccess: true`.
+- `FoundationModels` unavailable on host (`deviceNotEligible`) — not used.
+- `screencapture -x` returned `could not create image from display` (asleep/locked display); solved cleanly with built-in `--capture-suite` harness compositing live AppKit view + Metal render target.
 
 ### Phase 1: Invent, Prove Uniqueness & Prototype
-- Brainstormed 34 raw ideas across 5 distinct starting angles.
-- Shortlisted 8 candidates; ran 64 web searches (8 per candidate) across Web, Mac App Store, GitHub, Product Hunt, Hacker News, Reddit, and Setapp.
-- Eliminated 6 crowded ideas (`CodeCharta`/`Repowise`, `Anubis OSS`, `Kura`, `hanxiao/omni-macos`, `SpringUI`, `RegexPilot`).
-- Built and executed both survivor prototypes:
-  - **Prototype A (`marrow_proto`)**: Zero-copy `mmap` GGUF v3 parse + `Q8_0` dequant in **0.16 ms**, Metal compute heatmap on Apple M4 Pro in **5.10 ms** cold, host RAM **64 GiB / 51 GiB GPU working set**, real 32K FP16 KV-cache math (4.00 GiB). Output PNG visually verified.
-  - **Prototype B (`detent_proto`)**: Modal synthesis aluminum click (5,760 samples @ 48 kHz, peak 0.8852, `.wav` + `.ahap` JSON).
-- **Committed to `Marrow`**. Recorded full evidence in `UNIQUENESS.md` and rationale in `DECISIONS.md`.
-- Initialized local git repository at `~/Programming/Swift/Marrow/` with `Config/Signing.xcconfig`, gitignored `Config/Local.xcconfig` symlink, and `.gitignore`.
+- 34 raw ideas → 8 shortlisted → 64 web searches across Web, Mac App Store, GitHub, Product Hunt, Hacker News, Reddit, Setapp → 6 eliminated → 2 survivors (`Marrow`, `Detent`) prototyped & run.
+- Committed to `Marrow`. Documented in `UNIQUENESS.md` & `DECISIONS.md`. Commit `86eb315`.
 
-## Next
-- Phase 2: Write `DESIGN.md`, render 3 distinct visual direction mockups, pick and refine the strongest, generate bespoke macOS Dock app icon (`Assets.xcassets/AppIcon.appiconset/` + `docs/assets/AppIcon-1024.png`).
-- Phase 3: Build `Package.swift`, `MarrowCore`, `MarrowMac` (Metal 4 Weight X-Ray, Unified Memory Floorplan, Quant Diff, Metadata Inspector, Specimens, Local Cache Discovery), and `Marrow.xcodeproj/project.xcproj`.
-- Phase 4: Automated Swift Testing + mutation check + 5 full visual/interactive polish rounds + clean rebuild.
+### Phase 2: Design & App Icon
+- Rendered 3 distinct 1280×820 visual direction mockups (`docs/design/direction_{1,2,3}_*.png`), selected Precision Metrology (Dark Anodized Graphite + Light Archival Paper + optical reticle corners).
+- Designed & rendered bespoke 1024×1024 anodized-graphite Dock icon with all macOS `.appiconset` sizes (`docs/assets/AppIcon-1024.png`).
+- Wrote `DESIGN.md`. Commit `b74e8de`.
+
+### Phase 3: Build
+- Built `Package.swift`, `MarrowCore` (10 source files: `BinaryMappedFile`, `ModelTypes`, `GGUFParser`, `SafeTensorsParser`, `TensorDequantizer`, `WeightAnalytics`, `MemoryFloorplanEngine`, `ModelDiscovery`, `SpecimenGenerator`, `ReportExporter`).
+- Built `MarrowMac` (11 source files + `WeightHeatmap.metal` + `Info.plist` + `Assets.xcassets`).
+- Created canonical Xcode 27 JSON `Marrow.xcodeproj/project.xcproj` (formatted via `xcprojformatter --update`), `Config/Signing.xcconfig`, gitignored `Config/Local.xcconfig` symlink, conditional `Inject Git Version` build phase. Commit `106ddfc`.
+
+### Phase 4: Test, Fix & Polish (5 Full Rounds)
+- **Round 1**: Caught and fixed Metal Y-coordinate flip in capture harness, replaced `.inspector` with docked trailing panel matching anodized-graphite/archival-paper theme, fixed MLX default tensor selection, fixed `MLX_4BIT` label wrapping, added `ScrollViewReader` auto-scroll, fixed tiny-window wrapping & dedicated 26pt instrument status bar. Commit `f4e553b`.
+- **Round 2**: Expanded Swift Testing suite to 12 tests (including 1,000-tensor GGUF in **28 ms**, multi-shard SafeTensors + missing-shard error, `Q4_K`/`Q6_K` round-trips, sliding window KV cap). Mutation check (`Double(2)` → `Double(1)`) caught and restored cleanly.
+- **Round 3 (Demanding Apple Designer 10-point Audit)**: Fixed all 10 details (in-canvas `X-Ray ⌘1 · Memory ⌘2 · Diff ⌘3` switcher, seismograph threshold line & padding, Layer Spine copper promotion dots, deeper Light Mode copper/cobalt shader curve, Floorplan pill markers & `FREE` cavity label, specimen honesty label, Quant Diff compact swatches & Inferno legend bar, sidebar truncation & badge, Chat Template `Copy` button, tiny-window header polish).
+- **Round 4 (First-Time User Audit)**: Added plain-English tooltips on all technical metrics, visible `⌘1`/`⌘2`/`⌘3` hints, Layer Spine color legend tooltip, and both specimen buttons in the empty state.
+- **Round 5 (Final Regression & Stress Sweep)**: Captured all 16 final PNGs (Dark, Light, Outlier Spotlight, Zoomed Cells, Floorplan Comfortable/Exceeds, Quant Diff, MLX MoE Viridis, Empty, Error, Tiny 760×552, Huge 1680×1020, 4 animation frames). Stress check: `before=178.6 MB, after_10x_switch=178.8 MB` (+0.2 MB). Zero open bugs or visual flaws.
+
+### Phase 5: Final Delivery
+- Curated final screenshots copied into `docs/screenshots/`.
+- Clean Release build (`xcodebuild clean build`), `codesign --verify --deep --strict`, `swift test`, plist version check, and launch smoke check verified.
+- `README.md`, `ISSUES.md`, `PROGRESS.md`, `DESIGN.md`, `UNIQUENESS.md`, `DECISIONS.md` all complete and committed.
 
 ## Known Issues
-- None yet.
+- None. See `README.md` ("Weaknesses & Known Limits") for honest scope limits (`Q2_K`/`Q3_K`/`Q5_K`/`IQ*` display metadata only, 256×256 strided preview cap, first-order bandwidth tok/s estimate).

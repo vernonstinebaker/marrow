@@ -35,26 +35,40 @@ struct QuantDiffView: View {
                             value: String(format: "%.2f dB", diff.sqnrDB),
                             valueColor: diff.sqnrDB >= 25 ? MarrowTheme.teal : (diff.sqnrDB >= 15 ? MarrowTheme.copper : MarrowTheme.vermilion)
                         )
+                        .help("Signal-to-Quantization-Noise Ratio in decibels. Higher is closer to the reference (>30 dB is near-lossless).")
                         MetricReadout(
                             label: "COSINE SIMILARITY",
                             value: String(format: "%.5f", diff.cosineSimilarity),
                             valueColor: diff.cosineSimilarity >= 0.99 ? MarrowTheme.teal : MarrowTheme.copper
                         )
+                        .help("Directional alignment between weight matrices (1.00000 = identical direction).")
                         MetricReadout(label: "RMSE", value: String(format: "%.5f", diff.rmse))
+                            .help("Root-mean-square element-wise quantization error |W_A − W_B|.")
                         MetricReadout(label: "MAX |ΔW|", value: String(format: "%.5f", diff.maxAbsError), valueColor: MarrowTheme.vermilion)
+                            .help("Largest single-weight discrepancy between candidate and reference.")
                         Spacer()
                         VStack(alignment: .trailing, spacing: 3) {
-                            Text("OVERLAID DISTRIBUTIONS (A: COPPER/COBALT · B: TEAL)")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .tracking(1.0)
-                                .foregroundStyle(MarrowTheme.inkSecondary)
+                            HStack(spacing: 8) {
+                                HStack(spacing: 3) {
+                                    Rectangle().fill(MarrowTheme.copper).frame(width: 6, height: 6)
+                                    Text("A")
+                                }
+                                HStack(spacing: 3) {
+                                    Rectangle().fill(MarrowTheme.teal).frame(width: 6, height: 6)
+                                    Text("B")
+                                }
+                                Text("DISTRIBUTIONS")
+                            }
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .tracking(1.0)
+                            .foregroundStyle(MarrowTheme.inkSecondary)
                             WeightHistogramView(
                                 counts: diff.statsA.histogramCounts,
                                 minVal: diff.statsA.histogramMin,
                                 maxVal: diff.statsA.histogramMax,
                                 secondaryCounts: diff.statsB.histogramCounts
                             )
-                            .frame(width: 210, height: 28)
+                            .frame(width: 190, height: 28)
                         }
                     }
 
@@ -64,21 +78,46 @@ struct QuantDiffView: View {
                             .tracking(1.25)
                             .foregroundStyle(MarrowTheme.inkSecondary)
 
-                        MetalHeatmapView(
-                            values: diff.absErrorValues,
-                            width: diff.cols,
-                            height: diff.rows,
-                            colormap: .inferno,
-                            isDark: colorScheme == .dark,
-                            maxAbs: max(1e-5, diff.maxAbsError),
-                            outlierSigma: max(1e-5, diff.rmse * 4.5),
-                            zoom: $diffZoom,
-                            pan: $diffPan,
-                            captureID: "diff"
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 0) {
+                            MetalHeatmapView(
+                                values: diff.absErrorValues,
+                                width: diff.cols,
+                                height: diff.rows,
+                                colormap: .inferno,
+                                isDark: colorScheme == .dark,
+                                maxAbs: max(1e-5, diff.maxAbsError),
+                                outlierSigma: max(1e-5, diff.rmse * 4.5),
+                                zoom: $diffZoom,
+                                pan: $diffPan,
+                                captureID: "diff"
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityLabel("Quantization error delta heatmap")
+
+                            HStack(spacing: 10) {
+                                Text("Bright bands reveal quantization block-scale boundaries around outlier channels.")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(MarrowTheme.inkSecondary.opacity(0.85))
+                                    .lineLimit(1)
+                                Spacer()
+                                HStack(spacing: 6) {
+                                    Text("0.000")
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(MarrowTheme.inkSecondary)
+                                    ColormapLegendBar(colormap: .inferno, isDark: colorScheme == .dark)
+                                        .frame(width: 86, height: 6)
+                                    Text(String(format: "%.4f", diff.maxAbsError))
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(MarrowTheme.inkSecondary)
+                                }
+                                .fixedSize()
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(MarrowTheme.surface.opacity(0.75))
+                            .overlay(Rectangle().frame(height: 1).foregroundStyle(MarrowTheme.hairline), alignment: .top)
+                        }
                         .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
-                        .accessibilityLabel("Quantization error delta heatmap")
                     }
                 }
                 .padding(20)

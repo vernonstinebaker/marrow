@@ -53,6 +53,7 @@ struct MarrowSidebarView: View {
                 .background(MarrowTheme.copper.opacity(0.16))
                 .foregroundStyle(MarrowTheme.copper)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
+                .help("Zero-copy POSIX mmap: model weights are mapped directly from disk without copying gigabytes into RAM.")
             Button(action: onOpenPanel) {
                 Image(systemName: "folder.badge.plus")
                     .font(.system(size: 12))
@@ -67,10 +68,18 @@ struct MarrowSidebarView: View {
 
     private var modelPickerSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("MODELS")
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(1.4)
-                .foregroundStyle(MarrowTheme.inkSecondary)
+            HStack {
+                Text("MODELS")
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(MarrowTheme.inkSecondary)
+                Spacer()
+                if let m = store.activeModel {
+                    Text(m.isSpecimen ? "SPECIMEN" : "LOCAL")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(m.isSpecimen ? MarrowTheme.copper : MarrowTheme.teal)
+                }
+            }
 
             Menu {
                 ForEach(store.discoveredModels) { item in
@@ -86,10 +95,10 @@ struct MarrowSidebarView: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(store.activeModel?.displayName ?? "No model loaded")
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(MarrowTheme.inkPrimary)
                             .lineLimit(1)
-                            .truncationMode(.middle)
+                            .truncationMode(.tail)
                         if let m = store.activeModel {
                             Text("\(m.format.rawValue) · \(m.architecture.attentionDescription) · \(String(format: "%.2f", m.averageBitsPerWeight)) bpw")
                                 .font(.system(size: 9.5, design: .monospaced))
@@ -124,6 +133,7 @@ struct MarrowSidebarView: View {
                     .font(.system(size: 9, weight: .semibold))
                     .tracking(1.4)
                     .foregroundStyle(MarrowTheme.inkSecondary)
+                    .help("Per-layer quantization mix: Cobalt = Q4, Copper = Q8, Teal = FP16/BF16.")
                 Spacer()
                 if store.selectedLayerFilter != nil {
                     Button("All") {
@@ -258,6 +268,10 @@ struct LayerSpineRow: View {
                     .font(.system(size: 9.5, weight: isActiveTensorLayer ? .bold : .regular, design: .monospaced))
                     .foregroundStyle(isActiveTensorLayer ? MarrowTheme.copper : MarrowTheme.inkSecondary)
                     .frame(width: 24, alignment: .leading)
+
+                Circle()
+                    .fill(layer.fraction(for: .q8) > 0.25 ? MarrowTheme.copper : Color.clear)
+                    .frame(width: 4, height: 4)
 
                 GeometryReader { geo in
                     HStack(spacing: 1) {

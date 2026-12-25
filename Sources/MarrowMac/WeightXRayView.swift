@@ -46,16 +46,23 @@ struct WeightXRayView: View {
                             .truncationMode(.middle)
                         QuantBadge(label: t.rawDTypeName, family: t.dtype.family)
                     }
-                    HStack(spacing: 8) {
-                        Text(t.shapeDescription)
-                        Text("·")
-                        Text(ByteFormat.string(t.byteSize))
-                        Text("·")
-                        Text(t.role)
-                        if let stats = store.activeStats, stats.outlierChannelCount > 0 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            Text(t.shapeDescription)
                             Text("·")
-                            Text("\(stats.outlierChannelCount) outlier ch")
-                                .foregroundStyle(MarrowTheme.vermilion)
+                            Text(ByteFormat.string(t.byteSize))
+                            Text("·")
+                            Text(t.role)
+                            if let stats = store.activeStats, stats.outlierChannelCount > 0 {
+                                Text("·")
+                                Text("\(stats.outlierChannelCount) outlier ch")
+                                    .foregroundStyle(MarrowTheme.vermilion)
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Text(t.shapeDescription)
+                            Text("·")
+                            Text(ByteFormat.string(t.byteSize))
                         }
                     }
                     .font(.system(size: 10.5, design: .monospaced))
@@ -167,27 +174,35 @@ struct WeightXRayView: View {
     private func seismographStrip(stats: WeightStatistics) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text("OUTLIER CHANNEL SEISMOGRAPH  ·  MAX |W| PER COLUMN")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .tracking(1.25)
-                    .foregroundStyle(MarrowTheme.inkSecondary)
-                Spacer()
+                ViewThatFits(in: .horizontal) {
+                    Text("OUTLIER CHANNEL SEISMOGRAPH  ·  MAX |W| PER COLUMN")
+                    Text("OUTLIER SEISMOGRAPH")
+                }
+                .font(.system(size: 9.5, weight: .semibold))
+                .tracking(1.25)
+                .foregroundStyle(MarrowTheme.inkSecondary)
+                .lineLimit(1)
+                Spacer(minLength: 8)
                 if !stats.outlierColIndices.isEmpty || !stats.outlierRowIndices.isEmpty {
                     Text("ROWS \(stats.outlierRowIndices.count) · COLS \(stats.outlierColIndices.count) > THRESHOLD")
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(MarrowTheme.vermilion)
+                        .lineLimit(1)
+                        .help("Channels whose peak weight magnitude exceeds 4.5σ / 2.2× median — these drive quantization error.")
                 } else {
-                    Text("UNIFORM SPECTRUM · NO SPIKES")
+                    Text("UNIFORM SPECTRUM")
                         .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(MarrowTheme.teal)
+                        .lineLimit(1)
                 }
             }
             OutlierSeismographChart(
                 values: stats.colMaxAbs,
                 outlierIndices: Set(stats.outlierColIndices),
-                maxAbs: stats.maxAbs
+                maxAbs: stats.maxAbs,
+                threshold: stats.outlierThreshold6Sigma
             )
-            .frame(height: 36)
+            .frame(height: 40)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Outlier channel seismograph")
             .accessibilityValue("\(stats.outlierChannelCount) outlier channels detected")
@@ -264,12 +279,15 @@ struct WeightXRayView: View {
             HStack(alignment: .center, spacing: 20) {
                 MetricReadout(label: "MIN / MAX", value: String(format: "%+.2f / %+.2f", stats.min, stats.max))
                 MetricReadout(label: "RMS", value: String(format: "%.4f", stats.rms))
+                    .help("Root-mean-square magnitude of weights in this tensor.")
                 MetricReadout(label: "SPARSITY", value: String(format: "%.2f%%", stats.sparsityPercent))
+                    .help("Percentage of weights with |w| < 1e-4.")
                 MetricReadout(
                     label: "OUTLIERS",
                     value: "\(stats.outlierChannelCount) ch",
                     valueColor: stats.outlierChannelCount > 0 ? MarrowTheme.vermilion : MarrowTheme.teal
                 )
+                .help("Rows & columns whose peak magnitude stands sharply above the matrix median.")
                 distributionMini(stats: stats)
                 Spacer(minLength: 8)
                 miniRAMButton
@@ -398,6 +416,7 @@ struct OutlierSeismographChart: View {
     let values: [Float]
     let outlierIndices: Set<Int>
     let maxAbs: Float
+    var threshold: Float = 0
 
     var body: some View {
         Canvas { ctx, size in
@@ -409,12 +428,26 @@ struct OutlierSeismographChart: View {
             let stride = max(1.0, Double(values.count) / Double(barCount))
             let stepW = size.width / CGFloat(barCount)
             let denom = max(1e-5, maxAbs)
+            let usableH = max(4.0, size.height - 8.0)
 
             // Subtle midline baseline
             var baseline = Path()
             baseline.move(to: CGPoint(x: 0, y: size.height - 1))
             baseline.addLine(to: CGPoint(x: size.width, y: size.height - 1))
             ctx.stroke(baseline, with: .color(MarrowTheme.hairline), lineWidth: 1)
+
+            // Subtle dashed outlier threshold line
+            if threshold > 0 && threshold < maxAbs {
+                let ty = size.height - CGFloat(threshold / denom) * usableH - 1
+                var threshPath = Path()
+                threshPath.move(to: CGPoint(x: 0, y: ty))
+                threshPath.addLine(to: CGPoint(x: size.width, y: ty))
+                ctx.stroke(
+                    threshPath,
+                    with: .color(MarrowTheme.vermilion.opacity(0.38)),
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                )
+            }
 
             for i in 0..<barCount {
                 let s = Int(Double(i) * stride)
@@ -425,10 +458,10 @@ struct OutlierSeismographChart: View {
                     if values[idx] > peak { peak = values[idx] }
                     if outlierIndices.contains(idx) { hasOutlier = true }
                 }
-                let h = max(2.0, CGFloat(peak / denom) * (size.height - 4))
+                let h = max(2.0, CGFloat(peak / denom) * usableH)
                 let rect = CGRect(
                     x: CGFloat(i) * stepW + 0.5,
-                    y: size.height - h,
+                    y: size.height - h - 1,
                     width: max(1.5, stepW - 1.2),
                     height: h
                 )

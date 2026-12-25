@@ -45,6 +45,7 @@ struct MarrowInspectorView: View {
             kvRow("Parameters", ByteFormat.parameters(model.totalParameters))
             kvRow("Weight Bytes", ByteFormat.string(model.totalWeightBytes))
             kvRow("Avg Precision", String(format: "%.2f bpw", model.averageBitsPerWeight))
+                .help("Average bits per weight across all tensors (lower = smaller file, higher = closer to FP16).")
             kvRow("Attention", model.architecture.attentionDescription)
             kvRow("Layers", "\(model.architecture.blockCount)")
             kvRow("Max Context", "\(model.architecture.contextLength.formatted()) tok")
@@ -88,15 +89,26 @@ struct MarrowInspectorView: View {
 
     private func chatTemplateSection(_ template: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("CHAT TEMPLATE")
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(1.4)
-                .foregroundStyle(MarrowTheme.inkSecondary)
+            HStack {
+                Text("CHAT TEMPLATE")
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(MarrowTheme.inkSecondary)
+                Spacer()
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(template, forType: .string)
+                    store.flashToast("Copied chat template")
+                }
+                .font(.system(size: 9.5, weight: .medium))
+                .buttonStyle(.borderless)
+                .foregroundStyle(MarrowTheme.copper)
+            }
             Text(template)
-                .font(.system(size: 9.5, design: .monospaced))
+                .font(.system(size: 9, design: .monospaced))
                 .foregroundStyle(MarrowTheme.inkPrimary.opacity(0.85))
                 .textSelection(.enabled)
-                .padding(8)
+                .padding(9)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(MarrowTheme.surfaceRaised.opacity(0.6))
                 .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
@@ -143,6 +155,7 @@ struct MarrowInspectorView: View {
                     }
                 }
             }
+            .padding(.top, 4)
         }
     }
 

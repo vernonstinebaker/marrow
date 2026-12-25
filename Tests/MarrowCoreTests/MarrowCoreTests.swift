@@ -235,4 +235,131 @@ struct MarrowCoreTests {
         let obj = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any]
         #expect(obj?["format"] as? String == "GGUF")
     }
+
+    @Test func `1000-tensor GGUF parses under 50 ms`() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("marrow-1k-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let url = dir.appendingPathComponent("huge_1k.gguf")
+        var data = Data()
+        func put<T: FixedWidthInteger>(_ v: T) {
+            var le = v.littleEndian
+            withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        func putStr(_ s: String) {
+            let b = Array(s.utf8)
+            put(UInt64(b.count))
+            data.append(contentsOf: b)
+        }
+        data.append(contentsOf: "GGUF".utf8)
+        put(UInt32(3))
+        put(UInt64(1000))
+        put(UInt64(1))
+        putStr("general.architecture"); put(UInt32(8)); putStr("llama")
+        for i in 0..<1000 {
+            putStr("blk.\(i / 10).tensor_\(i % 10).weight")
+            put(UInt32(2))
+            put(UInt64(8))
+            put(UInt64(8))
+            put(UInt32(1)) // F16
+            put(UInt64(i * 128))
+        }
+        let pad = (32 - (data.count % 32)) % 32
+        if pad > 0 { data.append(Data(repeating: 0, count: pad)) }
+        data.append(Data(repeating: 0, count: 1000 * 128))
+        try data.write(to: url)
+
+        let doc = try GGUFParser.parse(url: url)
+        #expect(doc.tensors.count == 1000)
+        #expect(doc.layers.count == 100)
+        #expect(doc.parseDurationMs < 50.0)
+    }
+
+    @Test func `Multi-shard SafeTensors index loading and missing shard error`() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("marrow-shards-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        func writeShard(name: String, tensorKey: String) throws {
+            let header = try JSONSerialization.data(withJSONObject: [
+                tensorKey: ["dtype": "F16", "shape": [4, 4], "data_offsets": [0, 32]]
+            ])
+            var f = Data()
+            var hLen = UInt64(header.count).littleEndian
+            withUnsafeBytes(of: &hLen) { f.append(contentsOf: $0) }
+            f.append(header)
+            f.append(Data(repeating: 0, count: 32))
+            try f.write(to: dir.appendingPathComponent(name))
+        }
+
+        try writeShard(name: "model-00001-of-00002.safetensors", tensorKey: "model.layers.0.attn_q.weight")
+        try writeShard(name: "model-00002-of-00002.safetensors", tensorKey: "model.layers.1.attn_q.weight")
+        let indexObj: [String: Any] = [
+            "weight_map": [
+                "model.layers.0.attn_q.weight": "model-00001-of-00002.safetensors",
+                "model.layers.1.attn_q.weight": "model-00002-of-00002.safetensors"
+            ]
+        ]
+        try JSONSerialization.data(withJSONObject: indexObj).write(to: dir.appendingPathComponent("model.safetensors.index.json"))
+
+        let doc = try SafeTensorsParser.parse(url: dir)
+        #expect(doc.tensors.count == 2)
+        #expect(doc.mappedFiles.count == 2)
+
+        // Delete shard 2 -> must throw typed missingCompanionFile
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("model-00002-of-00002.safetensors"))
+        #expect(throws: MarrowError.missingCompanionFile("model-00002-of-00002.safetensors")) {
+            _ = try SafeTensorsParser.parse(url: dir)
+        }
+    }
+
+    @Test func `Q6_K and Q4_K block dequantizers produce finite accurate values`() {
+        // Q6_K: 210 bytes (ql=128, qh=64, scales=16, d=2 f16)
+        var q6 = Data(repeating: 0, count: 210)
+        // Set all scales = 1, d = 0.25, ql = 0x00, qh = 0x00 -> q = 0 - 32 = -32 -> value = -8.0
+        for i in 192..<208 { q6[i] = 1 }
+        var dBits = Float16(0.25).bitPattern.littleEndian
+        withUnsafeBytes(of: &dBits) { bytes in
+            q6[208] = bytes[0]; q6[209] = bytes[1]
+        }
+        var outQ6 = [Float](repeating: 0, count: 256)
+        q6.withUnsafeBytes { raw in
+            TensorDequantizer.decodeSingleBlock(dtype: .q6_K, raw: raw, blockOffset: 0, into: &outQ6)
+        }
+        #expect(outQ6.allSatisfy { $0.isFinite })
+        #expect(abs(outQ6[0] + 8.0) < 1e-4)
+        #expect(abs(outQ6[255] + 8.0) < 1e-4)
+
+        // Q4_K: 144 bytes (d=1.0, dmin=0.0, scales[0]=2, qs[0]=0x53 -> lo=3 -> 6.0, hi=5*sc1)
+        var q4k = Data(repeating: 0, count: 144)
+        var oneBits = Float16(1.0).bitPattern.littleEndian
+        withUnsafeBytes(of: &oneBits) { bytes in
+            q4k[0] = bytes[0]; q4k[1] = bytes[1]
+        }
+        q4k[4] = 2 // sub-block 0 scale = 2
+        q4k[5] = 3 // sub-block 1 scale = 3
+        q4k[16] = 0x53 // lo=3, hi=5
+        var outQ4K = [Float](repeating: 0, count: 256)
+        q4k.withUnsafeBytes { raw in
+            TensorDequantizer.decodeSingleBlock(dtype: .q4_K, raw: raw, blockOffset: 0, into: &outQ4K)
+        }
+        #expect(outQ4K.allSatisfy { $0.isFinite })
+        #expect(abs(outQ4K[0] - 6.0) < 1e-4)
+        #expect(abs(outQ4K[32] - 15.0) < 1e-4)
+    }
+
+    @Test func `Sliding window caps KV cache growth`() {
+        let gib: Int64 = 1_073_741_824
+        let arch = ModelArchitecture(
+            name: "mistral", blockCount: 32, hiddenSize: 4096,
+            headCount: 32, kvHeadCount: 8, headDim: 128, contextLength: 131072, slidingWindow: 4096
+        )
+        let params = MemoryFloorplanParameters(contextLength: 65536, kvPrecision: .fp16, batchSize: 1, hardwareID: "max")
+        let hw = MacHardwareProfile(id: "max", name: "M4 Max", chipLabel: "M4 Max", totalMemoryBytes: 128 * gib, gpuBudgetBytes: 96 * gib, memoryBandwidthGBs: 546, gpuCores: 40)
+        let res = MemoryFloorplanEngine.compute(architecture: arch, weightBytes: Int(10 * gib), parameters: params, hardware: hw)
+        #expect(res.usedSlidingWindow == true)
+        #expect(res.effectiveContextLength == 4096)
+        #expect(res.kvCacheBytes == 512 * 1024 * 1024)
+    }
 }

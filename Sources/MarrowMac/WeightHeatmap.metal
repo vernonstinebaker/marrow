@@ -91,15 +91,15 @@ inline float3 mapColor(float w, constant HeatmapUniforms& u) {
     }
 
     // Default 0: Precision Metrology Copper / Graphite-or-Paper / Cobalt bipolar diverging map
-    float3 mid = u.isDark == 1 ? float3(0.105, 0.110, 0.128) : float3(0.935, 0.924, 0.896);
-    float3 pos = u.isDark == 1 ? float3(0.91, 0.54, 0.22) : float3(0.79, 0.39, 0.10);
-    float3 neg = u.isDark == 1 ? float3(0.26, 0.57, 0.92) : float3(0.16, 0.42, 0.71);
-    float curve = pow(mag, 0.68f);
+    float3 mid = u.isDark == 1 ? float3(0.105, 0.110, 0.128) : float3(0.945, 0.936, 0.912);
+    float3 pos = u.isDark == 1 ? float3(0.92, 0.55, 0.22) : float3(0.76, 0.31, 0.05);
+    float3 neg = u.isDark == 1 ? float3(0.26, 0.58, 0.94) : float3(0.10, 0.34, 0.68);
+    float curve = u.isDark == 1 ? pow(mag, 0.66f) : pow(mag, 0.52f);
     float3 rgb = norm >= 0.0 ? mix(mid, pos, curve) : mix(mid, neg, curve);
 
     // Subtle vermilion tip for extreme spikes (> 78% of matrix peak)
     if (abs(w) > max(u.outlierSigma * 1.05f, u.maxAbs * 0.82f)) {
-        rgb = mix(rgb, float3(0.96, 0.27, 0.19), 0.72f);
+        rgb = mix(rgb, u.isDark == 1 ? float3(0.96, 0.27, 0.19) : float3(0.80, 0.16, 0.11), 0.78f);
     }
     return rgb;
 }

@@ -258,8 +258,37 @@ enum CaptureHarness {
         window.setContentSize(NSSize(width: 760, height: 520))
         await snap("11_tiny_window", metalID: "xray")
 
+        store.isInspectorPresented = true
+        window.setContentSize(NSSize(width: 1680, height: 1020))
+        await snap("12_huge_window", metalID: "xray")
+
+        // Stress test: 10x rapid model switches and compare RSS
+        func currentRSSMB() -> Double {
+            var info = mach_task_basic_info()
+            var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) / 4
+            let kerr = withUnsafeMutablePointer(to: &info) {
+                $0.withMemoryRebound(to: integer_t.self, capacity: 1) {
+                    task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+                }
+            }
+            return kerr == KERN_SUCCESS ? Double(info.resident_size) / 1_048_576.0 : 0
+        }
+        let rssBefore = currentRSSMB()
+        let specimens = store.discoveredModels.filter { $0.source == .specimen }
+        if !specimens.isEmpty {
+            for i in 0..<10 {
+                let target = specimens[i % specimens.count]
+                store.openModel(url: target.url, isSpecimen: true)
+            }
+        }
+        let rssAfter = currentRSSMB()
+        print("STRESS_RSS: before=\(String(format: "%.1f", rssBefore)) MB, after_10x_switch=\(String(format: "%.1f", rssAfter)) MB")
+
         // Animation frame sequence: switching context length on floorplan
         window.setContentSize(NSSize(width: 1320, height: 840))
+        if let spec = store.discoveredModels.first(where: { $0.name.contains("Q4_K_M") }) {
+            store.openModel(url: spec.url, isSpecimen: true)
+        }
         store.mode = .memory
         let ctxSeq = [4096, 16384, 65536, 131072]
         for (idx, ctx) in ctxSeq.enumerated() {
@@ -268,17 +297,7 @@ enum CaptureHarness {
             await snap("anim_ctx_\(idx)", metalID: nil)
         }
 
-        // Log memory RSS & finish
-        var info = mach_task_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) / 4
-        let kerr = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: 1) {
-                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
-            }
-        }
-        if kerr == KERN_SUCCESS {
-            print("RSS_MB: \(String(format: "%.1f", Double(info.resident_size) / 1_048_576.0))")
-        }
+        print("RSS_MB: \(String(format: "%.1f", currentRSSMB()))")
         print("CAPTURE SUITE DONE")
         NSApp.terminate(nil)
     }

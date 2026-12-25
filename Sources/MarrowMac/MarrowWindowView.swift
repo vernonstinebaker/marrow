@@ -27,6 +27,10 @@ struct MarrowWindowView: View {
                             specimenBanner
                         }
 
+                        if store.activeModel != nil {
+                            modeTabStrip
+                        }
+
                         if store.isLoading {
                             loadingView
                         } else if let err = store.loadError {
@@ -147,6 +151,61 @@ struct MarrowWindowView: View {
         }
     }
 
+    private var modeTabStrip: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(WorkspaceMode.allCases.enumerated()), id: \.element.id) { idx, m in
+                let isActive = store.mode == m
+                Button {
+                    if reduceMotion { store.mode = m }
+                    else { withAnimation(.spring(duration: 0.26, bounce: 0.08)) { store.mode = m } }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: m.symbol)
+                            .font(.system(size: 10.5))
+                        Text(m.rawValue)
+                            .font(.system(size: 11.5, weight: isActive ? .semibold : .medium))
+                        Text("⌘\(idx + 1)")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(isActive ? MarrowTheme.copper : MarrowTheme.inkSecondary.opacity(0.65))
+                    }
+                    .foregroundStyle(isActive ? MarrowTheme.inkPrimary : MarrowTheme.inkSecondary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(isActive ? MarrowTheme.surfaceRaised.opacity(0.95) : Color.clear)
+                    .overlay(
+                        Rectangle()
+                            .frame(height: isActive ? 2 : 0)
+                            .foregroundStyle(MarrowTheme.copper),
+                        alignment: .bottom
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(m.rawValue) view, Command \(idx + 1)")
+            }
+            Spacer()
+            Button {
+                if reduceMotion { store.isInspectorPresented.toggle() }
+                else { withAnimation(.spring(duration: 0.24, bounce: 0.06)) { store.isInspectorPresented.toggle() } }
+                store.savePreferences()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "sidebar.right")
+                    Text("Inspector")
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(store.isInspectorPresented ? MarrowTheme.inkPrimary : MarrowTheme.inkSecondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .help("Toggle Inspector (⌥⌘I)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .background(MarrowTheme.surface.opacity(0.88))
+        .overlay(Rectangle().frame(height: 1).foregroundStyle(MarrowTheme.hairline), alignment: .bottom)
+    }
+
     private var specimenBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "shippingbox")
@@ -255,9 +314,15 @@ struct MarrowWindowView: View {
                 Button("Open Model…") { openFilePanel() }
                     .buttonStyle(.borderedProminent)
                     .tint(MarrowTheme.copper)
-                if let spec = store.discoveredModels.first(where: { $0.source == .specimen }) {
-                    Button("Load Qwen3 Specimen") {
+                if let spec = store.discoveredModels.first(where: { $0.name.contains("Q4_K_M") }) {
+                    Button("Qwen3 Q4_K_M") {
                         store.openModel(url: spec.url, isSpecimen: true)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if let moe = store.discoveredModels.first(where: { $0.name.contains("NanoMoE") }) {
+                    Button("NanoMoE MLX 4-bit") {
+                        store.openModel(url: moe.url, isSpecimen: true)
                     }
                     .buttonStyle(.bordered)
                 }
