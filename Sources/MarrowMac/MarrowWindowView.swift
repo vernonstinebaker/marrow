@@ -21,22 +21,34 @@ struct MarrowWindowView: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 254, max: 320)
         } detail: {
             ZStack(alignment: .bottom) {
-                VStack(spacing: 0) {
-                    if store.showSpecimenBanner, let model = store.activeModel, model.isSpecimen {
-                        specimenBanner
-                    }
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        if store.showSpecimenBanner, let model = store.activeModel, model.isSpecimen {
+                            specimenBanner
+                        }
 
-                    if store.isLoading {
-                        loadingView
-                    } else if let err = store.loadError {
-                        errorView(message: err, url: store.loadErrorURL)
-                    } else if store.activeModel == nil {
-                        emptyStateView
-                    } else {
-                        activeModeContent
+                        if store.isLoading {
+                            loadingView
+                        } else if let err = store.loadError {
+                            errorView(message: err, url: store.loadErrorURL)
+                        } else if store.activeModel == nil {
+                            emptyStateView
+                        } else {
+                            activeModeContent
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(MarrowTheme.canvas)
+
+                    if store.isInspectorPresented && store.activeModel != nil {
+                        Rectangle()
+                            .fill(MarrowTheme.hairline)
+                            .frame(width: 1)
+                        MarrowInspectorView(store: store)
+                            .frame(width: 274)
+                            .transition(reduceMotion ? .identity : .move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                .background(MarrowTheme.canvas)
 
                 if let toast = store.toastMessage {
                     Text(toast)
@@ -53,10 +65,6 @@ struct MarrowWindowView: View {
                 if isDropTargeted {
                     dropOverlay
                 }
-            }
-            .inspector(isPresented: $store.isInspectorPresented) {
-                MarrowInspectorView(store: store)
-                    .inspectorColumnWidth(min: 240, ideal: 274, max: 340)
             }
         }
         .toolbar {
@@ -144,14 +152,17 @@ struct MarrowWindowView: View {
             Image(systemName: "shippingbox")
                 .font(.system(size: 10.5))
                 .foregroundStyle(MarrowTheme.copper)
-            Text("Viewing bundled real-binary specimen — drop any `.gguf`, `.safetensors`, or MLX folder to inspect your own model.")
+            Text("Bundled real-binary specimen — drop any .gguf, .safetensors, or MLX folder to inspect your own model.")
                 .font(.system(size: 11))
                 .foregroundStyle(MarrowTheme.inkPrimary.opacity(0.88))
-            Spacer()
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
             Button("Open Model…") { openFilePanel() }
                 .font(.system(size: 10.5, weight: .semibold))
                 .buttonStyle(.borderless)
                 .foregroundStyle(MarrowTheme.copper)
+                .fixedSize()
             Button {
                 store.showSpecimenBanner = false
             } label: {
@@ -235,7 +246,7 @@ struct MarrowWindowView: View {
             Text("Inspect inside any local AI model")
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(MarrowTheme.inkPrimary)
-            Text("Drop a `.gguf`, `.safetensors`, or MLX folder here.\nMarrow maps it zero-copy in milliseconds — nothing is loaded into RAM or sent anywhere.")
+            Text("Drop a .gguf, .safetensors, or MLX folder here.\nMarrow maps it zero-copy in milliseconds — nothing is loaded into RAM or sent anywhere.")
                 .font(.system(size: 13))
                 .foregroundStyle(MarrowTheme.inkSecondary)
                 .multilineTextAlignment(.center)

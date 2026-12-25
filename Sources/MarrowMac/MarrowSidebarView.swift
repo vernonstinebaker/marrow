@@ -193,19 +193,34 @@ struct MarrowSidebarView: View {
             .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
             .padding(.horizontal, 14)
 
-            ScrollView {
-                LazyVStack(spacing: 1) {
-                    ForEach(store.filteredTensors) { tensor in
-                        TensorListRow(
-                            tensor: tensor,
-                            isSelected: store.selectedTensorName == tensor.name
-                        ) {
-                            store.selectTensor(tensor.name)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 1) {
+                        ForEach(store.filteredTensors) { tensor in
+                            TensorListRow(
+                                tensor: tensor,
+                                isSelected: store.selectedTensorName == tensor.name
+                            ) {
+                                store.selectTensor(tensor.name)
+                            }
+                            .id(tensor.name)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+                }
+                .onAppear {
+                    if let name = store.selectedTensorName {
+                        proxy.scrollTo(name, anchor: .center)
+                    }
+                }
+                .onChange(of: store.selectedTensorName) { _, next in
+                    if let name = next {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            proxy.scrollTo(name, anchor: .center)
                         }
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
             }
         }
         .padding(.top, 10)
@@ -258,10 +273,11 @@ struct LayerSpineRow: View {
                 }
                 .frame(height: 7)
 
-                Text(layer.dominantDType.rawValue)
+                Text(layer.dominantDType.shortLabel)
                     .font(.system(size: 8.5, design: .monospaced))
                     .foregroundStyle(MarrowTheme.inkSecondary)
-                    .frame(width: 34, alignment: .trailing)
+                    .lineLimit(1)
+                    .frame(width: 38, alignment: .trailing)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 3.5)

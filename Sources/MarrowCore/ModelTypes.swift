@@ -111,6 +111,14 @@ public enum TensorDType: String, Sendable, Equatable, Hashable {
         }
     }
 
+    public var shortLabel: String {
+        switch self {
+        case .mlxQ4: "MLX4"
+        case .mlxQ8: "MLX8"
+        default: rawValue
+        }
+    }
+
     public static func fromGGML(rawID: UInt32) -> TensorDType {
         switch rawID {
         case 0: .f32

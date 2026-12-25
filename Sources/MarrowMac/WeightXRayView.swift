@@ -35,18 +35,18 @@ struct WeightXRayView: View {
     }
 
     private var tensorHeader: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 12) {
             if let t = store.selectedTensor {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text(t.name)
-                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 14.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(MarrowTheme.inkPrimary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         QuantBadge(label: t.rawDTypeName, family: t.dtype.family)
                     }
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Text(t.shapeDescription)
                         Text("·")
                         Text(ByteFormat.string(t.byteSize))
@@ -58,8 +58,9 @@ struct WeightXRayView: View {
                                 .foregroundStyle(MarrowTheme.vermilion)
                         }
                     }
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(MarrowTheme.inkSecondary)
+                    .lineLimit(1)
                 }
             } else {
                 Text("Select a tensor")
@@ -67,70 +68,100 @@ struct WeightXRayView: View {
                     .foregroundStyle(MarrowTheme.inkSecondary)
             }
 
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
 
-            // Colormap selector
-            Picker("Colormap", selection: Binding(
-                get: { store.colormap },
-                set: { val in
-                    if reduceMotion { store.colormap = val }
-                    else { withAnimation(.spring(duration: 0.25, bounce: 0.06)) { store.colormap = val } }
-                    store.savePreferences()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    colormapSegmented
+                    zoomControls
                 }
-            )) {
-                ForEach(HeatmapColormap.allCases) { cmap in
-                    Text(cmap.label).tag(cmap)
+                HStack(spacing: 8) {
+                    colormapMenu
+                    zoomControls
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 270)
-            .accessibilityLabel("Weight heatmap colormap")
-
-            // Zoom controls
-            HStack(spacing: 2) {
-                Button {
-                    store.zoom = max(0.8, store.zoom / 1.35)
-                } label: {
-                    Image(systemName: "minus.magnifyingglass")
-                }
-                .help("Zoom Out (⌘−)")
-                .accessibilityLabel("Zoom out")
-
-                Text(String(format: "%.1f×", store.zoom))
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(MarrowTheme.inkSecondary)
-                    .frame(width: 38, alignment: .center)
-
-                Button {
-                    store.zoom = min(16.0, store.zoom * 1.35)
-                } label: {
-                    Image(systemName: "plus.magnifyingglass")
-                }
-                .help("Zoom In (⌘=)")
-                .accessibilityLabel("Zoom in")
-
-                Button {
-                    store.zoom = 1.0
-                    store.pan = .zero
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .disabled(abs(store.zoom - 1.0) < 0.02 && store.pan == .zero)
-                .help("Reset Viewport (⌘0)")
-                .accessibilityLabel("Reset zoom and pan")
-            }
-            .buttonStyle(.borderless)
-            .font(.system(size: 12))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(MarrowTheme.hairline, lineWidth: 1))
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.vertical, 11)
         .background(MarrowTheme.surface.opacity(0.55))
         .overlay(Rectangle().frame(height: 1).foregroundStyle(MarrowTheme.hairline), alignment: .bottom)
+    }
+
+    private var colormapBinding: Binding<HeatmapColormap> {
+        Binding(
+            get: { store.colormap },
+            set: { val in
+                if reduceMotion { store.colormap = val }
+                else { withAnimation(.spring(duration: 0.25, bounce: 0.06)) { store.colormap = val } }
+                store.savePreferences()
+            }
+        )
+    }
+
+    private var colormapSegmented: some View {
+        Picker("Colormap", selection: colormapBinding) {
+            ForEach(HeatmapColormap.allCases) { cmap in
+                Text(cmap.label).tag(cmap)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 268)
+        .accessibilityLabel("Weight heatmap colormap")
+    }
+
+    private var colormapMenu: some View {
+        Picker("Colormap", selection: colormapBinding) {
+            ForEach(HeatmapColormap.allCases) { cmap in
+                Text(cmap.label).tag(cmap)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .frame(width: 112)
+        .accessibilityLabel("Weight heatmap colormap")
+    }
+
+    private var zoomControls: some View {
+        HStack(spacing: 2) {
+            Button {
+                store.zoom = max(0.8, store.zoom / 1.35)
+            } label: {
+                Image(systemName: "minus.magnifyingglass")
+            }
+            .help("Zoom Out (⌘−)")
+            .accessibilityLabel("Zoom out")
+
+            Text(String(format: "%.1f×", store.zoom))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(MarrowTheme.inkSecondary)
+                .frame(width: 36, alignment: .center)
+
+            Button {
+                store.zoom = min(16.0, store.zoom * 1.35)
+            } label: {
+                Image(systemName: "plus.magnifyingglass")
+            }
+            .help("Zoom In (⌘=)")
+            .accessibilityLabel("Zoom in")
+
+            Button {
+                store.zoom = 1.0
+                store.pan = .zero
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+            }
+            .disabled(abs(store.zoom - 1.0) < 0.02 && store.pan == .zero)
+            .help("Reset Viewport (⌘0)")
+            .accessibilityLabel("Reset zoom and pan")
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 12))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(MarrowTheme.hairline, lineWidth: 1))
+        .fixedSize()
     }
 
     private func seismographStrip(stats: WeightStatistics) -> some View {
@@ -164,7 +195,7 @@ struct WeightXRayView: View {
     }
 
     private func heatmapViewport(matrix: WeightMatrix, stats: WeightStatistics) -> some View {
-        ZStack(alignment: .bottomLeading) {
+        VStack(spacing: 0) {
             MetalHeatmapView(
                 values: matrix.values,
                 width: matrix.cols,
@@ -181,107 +212,129 @@ struct WeightXRayView: View {
                 captureID: "xray"
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Weight matrix heatmap for \(store.selectedTensorName ?? "tensor")")
             .accessibilityValue("\(matrix.sourceRows) by \(matrix.sourceCols), range \(String(format: "%.2f", stats.min)) to \(String(format: "%.2f", stats.max))")
 
-            // Compact live hover readout pill inside viewport
-            if let sample = store.hoveredSample {
-                HStack(spacing: 12) {
-                    Text("[\(sample.sourceRow), \(sample.sourceCol)]")
-                        .foregroundStyle(MarrowTheme.inkSecondary)
-                    Text(String(format: "%+.5f", sample.value))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(sample.value >= 0 ? MarrowTheme.copper : MarrowTheme.cobalt)
-                    Text(String(format: "%.1fσ", sample.sigmaScore))
-                        .foregroundStyle(sample.sigmaScore >= 4.5 ? MarrowTheme.vermilion : MarrowTheme.inkSecondary)
+            // Dedicated 26pt instrument status bar directly beneath the Metal frame (never occludes cells)
+            HStack(spacing: 12) {
+                if let sample = store.hoveredSample {
+                    HStack(spacing: 10) {
+                        Text("CELL [\(sample.sourceRow), \(sample.sourceCol)]")
+                            .foregroundStyle(MarrowTheme.inkSecondary)
+                        Text(String(format: "%+.5f", sample.value))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(sample.value >= 0 ? MarrowTheme.copper : MarrowTheme.cobalt)
+                        Text(String(format: "%.1fσ", sample.sigmaScore))
+                            .foregroundStyle(sample.sigmaScore >= 4.5 ? MarrowTheme.vermilion : MarrowTheme.inkSecondary)
+                    }
+                    .font(.system(size: 10, design: .monospaced))
+                    .monospacedDigit()
+                } else {
+                    Text("Hover matrix to probe cell · Scroll to zoom · Drag to pan · Double-click to reset")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(MarrowTheme.inkSecondary.opacity(0.8))
+                        .lineLimit(1)
                 }
-                .font(.system(size: 11, design: .monospaced))
-                .monospacedDigit()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(MarrowTheme.surfaceRaised.opacity(0.92))
-                .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
-                .padding(12)
-                .allowsHitTesting(false)
-            }
 
-            // Legend strip at bottom-right
-            HStack(spacing: 6) {
-                Text(String(format: "%.2f", store.colormap == .copperCobalt ? -stats.maxAbs : 0))
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(MarrowTheme.inkSecondary)
-                ColormapLegendBar(colormap: store.colormap, isDark: colorScheme == .dark)
-                    .frame(width: 84, height: 7)
-                Text(String(format: "+%.2f", stats.maxAbs))
-                    .font(.system(size: 9, design: .monospaced))
-                    .foregroundStyle(MarrowTheme.inkSecondary)
+                Spacer(minLength: 8)
+
+                HStack(spacing: 6) {
+                    Text(String(format: "%.2f", store.colormap == .copperCobalt ? -stats.maxAbs : 0))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(MarrowTheme.inkSecondary)
+                    ColormapLegendBar(colormap: store.colormap, isDark: colorScheme == .dark)
+                        .frame(width: 86, height: 6)
+                    Text(String(format: "+%.2f", stats.maxAbs))
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(MarrowTheme.inkSecondary)
+                }
+                .fixedSize()
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(MarrowTheme.surfaceRaised.opacity(0.86))
-            .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-            .padding(12)
-            .allowsHitTesting(false)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(MarrowTheme.surface.opacity(0.75))
+            .overlay(Rectangle().frame(height: 1).foregroundStyle(MarrowTheme.hairline), alignment: .top)
         }
+        .overlay(Rectangle().stroke(MarrowTheme.hairline, lineWidth: 1))
     }
 
     private func telemetryFooter(matrix: WeightMatrix, stats: WeightStatistics) -> some View {
-        HStack(alignment: .center, spacing: 24) {
-            MetricReadout(label: "MIN / MAX", value: String(format: "%+.2f / %+.2f", stats.min, stats.max))
-            MetricReadout(label: "RMS", value: String(format: "%.4f", stats.rms))
-            MetricReadout(label: "SPARSITY", value: String(format: "%.2f%%", stats.sparsityPercent))
-            MetricReadout(
-                label: "OUTLIERS",
-                value: "\(stats.outlierChannelCount) ch",
-                valueColor: stats.outlierChannelCount > 0 ? MarrowTheme.vermilion : MarrowTheme.teal
-            )
-
-            // Compact distribution histogram
-            VStack(alignment: .leading, spacing: 3) {
-                Text("DISTRIBUTION")
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .tracking(1.1)
-                    .foregroundStyle(MarrowTheme.inkSecondary)
-                WeightHistogramView(
-                    counts: stats.histogramCounts,
-                    minVal: stats.histogramMin,
-                    maxVal: stats.histogramMax,
-                    secondaryCounts: nil
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 20) {
+                MetricReadout(label: "MIN / MAX", value: String(format: "%+.2f / %+.2f", stats.min, stats.max))
+                MetricReadout(label: "RMS", value: String(format: "%.4f", stats.rms))
+                MetricReadout(label: "SPARSITY", value: String(format: "%.2f%%", stats.sparsityPercent))
+                MetricReadout(
+                    label: "OUTLIERS",
+                    value: "\(stats.outlierChannelCount) ch",
+                    valueColor: stats.outlierChannelCount > 0 ? MarrowTheme.vermilion : MarrowTheme.teal
                 )
-                .frame(width: 132, height: 22)
+                distributionMini(stats: stats)
+                Spacer(minLength: 8)
+                miniRAMButton
             }
-
-            Spacer(minLength: 10)
-
-            // Quick jump button to Unified Memory Floorplan
-            if let fp = store.floorplanResult {
-                Button {
-                    if reduceMotion { store.mode = .memory }
-                    else { withAnimation(.spring(duration: 0.30, bounce: 0.08)) { store.mode = .memory } }
-                } label: {
-                    VStack(alignment: .trailing, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text("UNIFIED RAM")
-                                .font(.system(size: 8.5, weight: .semibold))
-                                .tracking(1.1)
-                                .foregroundStyle(MarrowTheme.inkSecondary)
-                            Text(fp.fitStatus.rawValue.uppercased())
-                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                                .foregroundStyle(MarrowTheme.color(for: fp.fitStatus))
-                        }
-                        MiniRAMSlab(result: fp)
-                            .frame(width: 158, height: 8)
-                    }
-                }
-                .buttonStyle(.plain)
-                .help("Open Unified Memory Floorplan (⌘2)")
-                .accessibilityLabel("Open unified memory floorplan, status \(fp.fitStatus.rawValue)")
+            HStack(alignment: .center, spacing: 14) {
+                MetricReadout(label: "RANGE", value: String(format: "%+.2f / %+.2f", stats.min, stats.max))
+                MetricReadout(label: "RMS", value: String(format: "%.3f", stats.rms))
+                MetricReadout(
+                    label: "OUTLIERS",
+                    value: "\(stats.outlierChannelCount) ch",
+                    valueColor: stats.outlierChannelCount > 0 ? MarrowTheme.vermilion : MarrowTheme.teal
+                )
+                Spacer(minLength: 6)
+                miniRAMButton
             }
         }
         .padding(.top, 2)
+    }
+
+    private func distributionMini(stats: WeightStatistics) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("DISTRIBUTION")
+                .font(.system(size: 8.5, weight: .semibold))
+                .tracking(1.1)
+                .foregroundStyle(MarrowTheme.inkSecondary)
+                .lineLimit(1)
+            WeightHistogramView(
+                counts: stats.histogramCounts,
+                minVal: stats.histogramMin,
+                maxVal: stats.histogramMax,
+                secondaryCounts: nil
+            )
+            .frame(width: 118, height: 22)
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private var miniRAMButton: some View {
+        if let fp = store.floorplanResult {
+            Button {
+                if reduceMotion { store.mode = .memory }
+                else { withAnimation(.spring(duration: 0.30, bounce: 0.08)) { store.mode = .memory } }
+            } label: {
+                VStack(alignment: .trailing, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("UNIFIED RAM")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .tracking(1.1)
+                            .foregroundStyle(MarrowTheme.inkSecondary)
+                        Text(fp.fitStatus.rawValue.uppercased())
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(MarrowTheme.color(for: fp.fitStatus))
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    MiniRAMSlab(result: fp)
+                        .frame(width: 148, height: 8)
+                }
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help("Open Unified Memory Floorplan (⌘2)")
+            .accessibilityLabel("Open unified memory floorplan, status \(fp.fitStatus.rawValue)")
+        }
     }
 
     private func decodeErrorView(_ message: String) -> some View {
@@ -313,11 +366,14 @@ struct MetricReadout: View {
                 .font(.system(size: 8.5, weight: .semibold))
                 .tracking(1.1)
                 .foregroundStyle(MarrowTheme.inkSecondary)
+                .lineLimit(1)
             Text(value)
                 .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(valueColor)
+                .lineLimit(1)
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 

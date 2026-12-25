@@ -152,7 +152,7 @@ enum CaptureHarness {
             ) else { return }
             ctx.draw(baseCG, in: CGRect(x: 0, y: 0, width: w, height: h))
 
-            // Composite live Metal shader output directly over the MTKView frame
+            // Composite live Metal shader output directly over the MTKView frame (handling AppKit flipped coords)
             if let mid = metalID,
                let renderer = MetalHeatmapView.registry[mid],
                let mtkView = renderer.attachedView,
@@ -162,9 +162,10 @@ enum CaptureHarness {
                 let rectInContent = mtkView.convert(mtkView.bounds, to: content)
                 let snapSize = CGSize(width: rectInContent.width * scaleX, height: rectInContent.height * scaleY)
                 if let metalCG = renderer.renderSnapshot(size: snapSize) {
+                    let cgY = content.isFlipped ? (bounds.height - rectInContent.maxY) : rectInContent.origin.y
                     let drawRect = CGRect(
                         x: rectInContent.origin.x * scaleX,
-                        y: rectInContent.origin.y * scaleY,
+                        y: cgY * scaleY,
                         width: rectInContent.width * scaleX,
                         height: rectInContent.height * scaleY
                     )

@@ -101,9 +101,19 @@ final class MarrowStore {
                 )
             }
 
-            // Pick a dramatic default matrix tensor (prefer blk.4.ffn_down.weight if present)
+            // Pick a dramatic default weight matrix (exclude tiny scales/biases tensors)
             let defaultTensor = doc.tensorsByName["blk.4.ffn_down.weight"]
-                ?? doc.tensors.first(where: { $0.name.contains("ffn_down") && $0.isMatrixCandidate })
+                ?? doc.tensorsByName["model.layers.3.mlp.down_proj.weight"]
+                ?? doc.tensors.first(where: {
+                    $0.role != "Quant Scales" && $0.role != "Quant Biases"
+                    && ($0.name.contains("ffn_down") || $0.name.contains("down_proj"))
+                    && $0.isMatrixCandidate && $0.dtype.isDequantizable
+                })
+                ?? doc.tensors.first(where: {
+                    $0.role != "Quant Scales" && $0.role != "Quant Biases"
+                    && $0.logicalShape.count >= 2 && $0.logicalShape[0] >= 16 && $0.logicalShape[1] >= 16
+                    && $0.dtype.isDequantizable
+                })
                 ?? doc.tensors.first(where: { $0.isMatrixCandidate && $0.dtype.isDequantizable })
                 ?? doc.tensors.first
             selectedLayerFilter = nil
